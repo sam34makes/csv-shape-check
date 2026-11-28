@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "csv-shape-check"
+version = "0.1.0"
+description = "Catch changes in CSV columns and row widths with a reusable contract."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["csv", "data-validation", "cli", "ci"]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/sam34makes/csv-shape-check"
+Issues = "https://github.com/sam34makes/csv-shape-check/issues"
+
+[project.scripts]
+csv-shape = "csv_shape_check.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+files = ["src/csv_shape_check"]
