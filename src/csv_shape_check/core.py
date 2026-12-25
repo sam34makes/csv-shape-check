@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
@@ -44,9 +44,24 @@ def _header_problem(columns: Sequence[str]) -> str | None:
     return None
 
 
+def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ContractError("The contract contains a duplicate key.")
+    return result
+
+
+def _reject_nul(source: Iterable[str]) -> Iterator[str]:
+    """Fail on NUL characters, which Python 3.11+ accepts and Python 3.10 rejects."""
+    for line in source:
+        if "\0" in line:
+            raise csv.Error("line contains NUL")
+        yield line
+
+
 def read_contract(path: Path) -> Contract:
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_keys)
     except (json.JSONDecodeError, RecursionError) as exc:
         raise ContractError("Expected a JSON object with version, delimiter, and columns.") from exc
     if not isinstance(data, dict) or data.keys() != {"version", "columns", "delimiter"}:
@@ -65,15 +80,27 @@ def read_contract(path: Path) -> Contract:
     return Contract(tuple(columns), delimiter)
 
 
-def snapshot(source: TextIO, delimiter: str) -> Contract:
-    """Capture the first record as the schema. Leave subsequent records unread."""
+def snapshot(source: TextIO, delimiter: str | None = None) -> Contract:
+    """Capture the first record as the schema. Leave subsequent records unread.
+
+    Without a delimiter, use a comma unless another one would split the header further.
+    """
+    guessing = delimiter is None
+    delimiter = delimiter or ","
     try:
-        columns = next(csv.reader(source, delimiter=delimiter, strict=True), [])
+        columns = next(csv.reader(_reject_nul(source), delimiter=delimiter, strict=True), [])
     except csv.Error as exc:
         raise ContractError("Could not parse the CSV header.") from exc
     problem = _header_problem(columns)
     if problem:
         raise ContractError(problem)
+    if guessing and any(
+        sum(name.count(other) for name in columns) >= len(columns) for other in DELIMITERS[1:]
+    ):
+        raise ContractError(
+            "The header may use a semicolon, tab, or pipe delimiter. "
+            "Pass --delimiter to choose one, or --delimiter comma to keep this header."
+        )
     return Contract(tuple(columns), delimiter)
 
 
@@ -99,7 +126,7 @@ class Report:
 def check(source: TextIO, contract: Contract) -> Report:
     """Check the header and count record widths, keeping at most 20 findings."""
     report = Report()
-    reader = csv.reader(source, delimiter=contract.delimiter, strict=True)
+    reader = csv.reader(_reject_nul(source), delimiter=contract.delimiter, strict=True)
     start = 1
     try:
         header = next(reader, [])

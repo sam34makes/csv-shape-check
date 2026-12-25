@@ -136,6 +136,44 @@ class CommandTests(unittest.TestCase):
                 self.assertNotIn(invalid, result.stderr)
                 self.assertIn("csv-shape:", result.stderr)
 
+    def test_snapshot_refuses_header_that_another_delimiter_splits_further(self):
+        for header in ("id;price;note", "id\tprice\tnote", "id|price|note", "id;price, eur;note"):
+            with self.subTest(header=header):
+                path = self.write("reference.csv", header + "\n")
+                result = self.cli("snapshot", path)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("--delimiter", result.stderr)
+        for header, columns in [
+            ("id;note", ["id;note"]),
+            ("id,size|color", ["id", "size|color"]),
+            ('"last, first"', ["last, first"]),
+        ]:
+            with self.subTest(header=header):
+                path = self.write("reference.csv", header + "\n")
+                explicit = ["--delimiter", "comma"] if ";" in header else []
+                result = self.cli("snapshot", path, *explicit)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["columns"], columns)
+
+    def test_nul_characters_fail_on_every_python_version(self):
+        path = self.write("incoming.csv", "id,note\n1,ok\n2,\0\0\n")
+        result, report = self.audit(path)
+        self.assertEqual(result.returncode, 1)
+        finding = report["files"][0]["findings"][0]
+        self.assertEqual((finding["code"], finding["line"]), ("csv-parse-error", 3))
+        self.assertEqual(self.cli("snapshot", self.write("ref.csv", "id\0,note\n")).returncode, 2)
+
+    def test_contract_with_duplicate_key_is_rejected(self):
+        self.contract = self.write(
+            "contract.json",
+            '{"version":1,"delimiter":",","columns":["id","total"],"columns":["id","note"]}',
+        )
+        result = self.cli("check", self.contract, self.write("incoming.csv", "id,note\n"))
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("duplicate key", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
