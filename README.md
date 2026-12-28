@@ -39,12 +39,15 @@ contract. Run `check` on your reference file to verify its data rows too.
   including case, whitespace, and order.
 - The delimiter defaults to comma. Use `snapshot --delimiter semicolon`,
   `tab`, or `pipe` for other exports. The checker uses the saved delimiter.
+  Without the option, `snapshot` stops if one of the others would split the
+  header into more columns. Pass `--delimiter comma` if the header is correct.
 - Quoted separators and multiline quoted fields use Python's standard CSV
   dialect. Diagnostics point to the first physical line of a record. A blank
   line in the data is a zero-field record. A header-only file can pass.
 - The checker counts every successfully parsed data record, including records
   with the wrong width. It reports the first 20 findings per file and counts
   the rest. If the CSV parser rejects a record, checking stops for that file.
+  A NUL character counts as a parser error on every Python version.
 - Cell types, ranges, uniqueness, and business rules are outside the contract.
   Python's built-in CSV field size limit applies.
 
@@ -56,6 +59,21 @@ JSON output uses report version 1. Each entry in `files` has `file`,
 `records_checked`, `error_count`, and `findings`. Findings contain `code`,
 `message`, and `line` (null when there is no known line). Usage and contract
 errors are sent to stderr before any report is produced.
+
+## Other tools
+
+- [csvclean](https://csvkit.readthedocs.io/en/latest/scripts/csvclean.html)
+  (csvkit) reports rows whose length differs from the file's own header, and
+  can write out only the good rows.
+- [Frictionless](https://framework.frictionlessdata.io/docs/guides/validating-data.html)
+  also finds missing and extra cells, blank rows, and cells of the wrong type.
+  Choose it when you need to check the values.
+- [csvlint.rb](https://github.com/Data-Liberation-Front/csvlint.rb) is a Ruby
+  tool that validates a CSV against a JSON Table Schema or CSV on the Web schema.
+
+This tool is smaller: it checks only the header and the row widths against a
+file you snapshot from a good export, needs only Python, and does not print
+your headers or cells in reports.
 
 ## Contribute
 

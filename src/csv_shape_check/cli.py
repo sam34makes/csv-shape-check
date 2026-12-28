@@ -20,7 +20,7 @@ def _parser() -> argparse.ArgumentParser:
     subcommands = parser.add_subparsers(dest="command", required=True)
     capture = subcommands.add_parser("snapshot", help="write a JSON column contract to stdout")
     capture.add_argument("csv", type=Path, metavar="CSV")
-    capture.add_argument("--delimiter", choices=_DELIMITERS, default="comma")
+    capture.add_argument("--delimiter", choices=_DELIMITERS, help="default: comma")
     audit = subcommands.add_parser("check", help="check CSV files against a saved contract")
     audit.add_argument("contract", type=Path, metavar="CONTRACT")
     audit.add_argument("files", type=Path, nargs="+", metavar="CSV")
@@ -33,7 +33,7 @@ def _input_error(message: str) -> int:
     return 2
 
 
-def _capture(path: Path, delimiter: str) -> int:
+def _capture(path: Path, delimiter: str | None) -> int:
     try:
         with path.open(encoding="utf-8-sig", newline="") as source:
             contract = snapshot(source, delimiter)
@@ -90,5 +90,5 @@ def _audit(contract_path: Path, files: list[Path], output_format: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "snapshot":
-        return _capture(args.csv, _DELIMITERS[args.delimiter])
+        return _capture(args.csv, _DELIMITERS.get(args.delimiter))
     return _audit(args.contract, args.files, args.format)
